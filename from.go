@@ -108,7 +108,8 @@ func FromChannel[T any](source <-chan T) Query[T] {
 func FromChannelWithContext[T any](ctx context.Context, source <-chan T) Query[T] {
 	return Query[T]{
 		Iterate: func(yield func(T) bool) {
-			for {
+			// A ready channel can win the select even when the context is already canceled.
+			for ctx.Err() == nil {
 				select {
 				case <-ctx.Done():
 					// Context canceled or deadline exceeded

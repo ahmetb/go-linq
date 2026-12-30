@@ -66,6 +66,34 @@ func TestFromChannelWithContext_Cancel(t *testing.T) {
 	}
 }
 
+func TestFromChannelWithContext_AlreadyCanceled(t *testing.T) {
+	c := make(chan int, 1)
+	c <- 10
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if got := FromChannelWithContext(ctx, c).ToSlice(); len(got) != 0 || len(c) != 1 {
+		t.Errorf("got %v with %d buffered, expected no results and 1 buffered", got, len(c))
+	}
+}
+
+func TestFromChannelWithContext_CancelDuringIteration(t *testing.T) {
+	c := make(chan int, 2)
+	c <- 10
+	c <- 15
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var got []int
+	FromChannelWithContext(ctx, c).ForEach(func(item int) {
+		got = append(got, item)
+		cancel()
+	})
+	if len(got) != 1 || got[0] != 10 || len(c) != 1 {
+		t.Errorf("got %v with %d buffered, expected [10] and 1 buffered", got, len(c))
+	}
+}
+
 func TestFromChannelWithContext_Closed(t *testing.T) {
 	c := make(chan int, 3)
 	c <- 10
