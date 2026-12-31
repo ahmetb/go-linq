@@ -2,6 +2,41 @@ package linq
 
 import "testing"
 
+func TestJoinAndGroupJoinEmptyOuter(t *testing.T) {
+	inner := FromSeq(func(yield func(int) bool) {
+		t.Error("an empty outer should not consume the inner sequence")
+	})
+	key := func(i int) int { return i }
+	outer := FromSlice([]int{1}).Where(func(int) bool { return false })
+	if outer.Join(inner, key, key, func(i, j int) int { return i }).Any() {
+		t.Error("Join returned an element")
+	}
+	if outer.GroupJoin(inner, key, key, func(i int, group []int) int { return i }).Any() {
+		t.Error("GroupJoin returned an element")
+	}
+}
+
+func TestJoinStopsWhenNoInnerKeysMatch(t *testing.T) {
+	reads := 0
+	outer := FromSeq(func(yield func(int) bool) {
+		for i := range 3 {
+			reads++
+			if !yield(i) {
+				return
+			}
+		}
+	})
+	key := func(int) *int { return nil }
+	inner := FromSlice([]int{1, 2})
+	if outer.Join(inner, key, key, func(i, j int) int { return i }).Any() || reads != 1 {
+		t.Errorf("Join read %d outer elements, want only the first", reads)
+	}
+	// GroupJoin still owes one result per outer element.
+	if n := outer.GroupJoin(inner, key, key, func(i int, group []int) int { return len(group) }).Count(); n != 3 {
+		t.Errorf("GroupJoin returned %d groups, want 3", n)
+	}
+}
+
 func TestJoin(t *testing.T) {
 	outer := []int{0, 1, 2, 3, 4, 5, 8}
 	inner := []int{1, 2, 1, 4, 7, 6, 7, 2}

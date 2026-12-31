@@ -25,6 +25,7 @@ import "reflect"
 //
 // Elements whose key is nil take no part in the join: like .NET LINQ, GroupJoin
 // never matches a nil key, not even against another nil key.
+// An empty outer never reads inner.
 func (q Query[T]) GroupJoin[TInner any, TKey comparable, TResult any](inner Query[TInner],
 	outerKeySelector func(T) TKey,
 	innerKeySelector func(TInner) TKey,
@@ -32,10 +33,14 @@ func (q Query[T]) GroupJoin[TInner any, TKey comparable, TResult any](inner Quer
 
 	return Query[TResult]{
 		Iterate: func(yield func(TResult) bool) {
-			innerLookup := buildJoinLookup(inner, innerKeySelector)
+			var innerLookup map[TKey][]TInner
 			interfaceKey := reflect.TypeFor[TKey]().Kind() == reflect.Interface
 
 			q.Iterate(func(outerItem T) bool {
+				if innerLookup == nil {
+					innerLookup = buildJoinLookup(inner, innerKeySelector)
+				}
+
 				innerGroup := joinGroupFor(innerLookup, outerKeySelector(outerItem), interfaceKey)
 				if innerGroup == nil {
 					innerGroup = []TInner{}
